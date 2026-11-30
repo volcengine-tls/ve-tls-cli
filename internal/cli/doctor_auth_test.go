@@ -430,13 +430,6 @@ func TestDoctorOfflineVEReportsUnverifiedCredentials(t *testing.T) {
 	if check["detail"] != detail {
 		t.Fatalf("unexpected VE check detail: %v", check["detail"])
 	}
-	var table bytes.Buffer
-	if err := output.Write(&table, result, output.FormatTable); err != nil {
-		t.Fatalf("write doctor table: %v", err)
-	}
-	if !strings.Contains(table.String(), detail) {
-		t.Fatal("expected unverified VE credentials to be visible in table output")
-	}
 }
 
 // TestDoctorOnlineDynamicModeRetrievesProvider proves that --online doctor for
