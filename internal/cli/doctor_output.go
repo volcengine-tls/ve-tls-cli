@@ -24,6 +24,13 @@ func buildDoctorOutput(state *doctorRuntimeState, online bool) (any, int, error)
 		credentials["ak"] = state.credPresent
 		credentials["sk"] = state.credPresent
 		delete(credentials, "token")
+		if !online {
+			state.checks = append(state.checks, map[string]any{
+				"name":   "ve_credentials_verified",
+				"ok":     false,
+				"detail": "VE credentials are unverified in offline mode. Exit code 0 confirms local TLS configuration only.",
+			})
+		}
 	} else if state.isDynamic {
 		if config.IsCachedLoginAuthMode(state.mode) {
 			// SSO/Console: safe defaults until the offline reader proves the

@@ -92,6 +92,8 @@ It is suitable for checking:
 - whether the login cache exists or needs refresh;
 - whether any insecure authentication options are enabled.
 
+For `mode=ve`, offline `doctor` reports `ok: false` for `ve_credentials_verified`. Exit code `0` confirms that the local TLS checks passed.
+
 For live verification, use:
 
 ```bash

@@ -397,6 +397,48 @@ func TestDoctorOfflineDynamicModeReadsMetadataWithoutRefresh(t *testing.T) {
 	}
 }
 
+func TestDoctorOfflineVEReportsUnverifiedCredentials(t *testing.T) {
+	clearAuthTestEnv(t)
+	t.Setenv("VOLCENGINE_CLI_CONFIG_FILE", filepath.Join(t.TempDir(), "missing-ve.json"))
+	ctx := newDoctorTestContext(t, config.Config{
+		Profiles: map[string]config.Profile{
+			"tls-ve": {
+				Mode:     config.AuthModeVE,
+				Region:   "cn-beijing",
+				Endpoint: "https://tls-cn-beijing.volces.com",
+			},
+		},
+	})
+	ctx.Profile = "tls-ve"
+	ctx.authFactory = &fakeAuthFactory{} // VE panics if doctor requests a provider.
+
+	out, exit, err := runDoctor(ctx, nil)
+	if err != nil || exit != 0 {
+		t.Fatalf("runDoctor exit=%d, err=%v", exit, err)
+	}
+	result := out.(map[string]any)
+	creds := result["credentials"].(map[string]any)
+	if creds["present"] != false {
+		t.Fatalf("expected present=false for offline VE, got %v", creds["present"])
+	}
+	checks := result["checks"].([]map[string]any)
+	check := checks[len(checks)-1]
+	if check["name"] != "ve_credentials_verified" || check["ok"] != false {
+		t.Fatalf("expected VE unverified check, got %v", check)
+	}
+	const detail = "VE credentials are unverified in offline mode. Exit code 0 confirms local TLS configuration only."
+	if check["detail"] != detail {
+		t.Fatalf("unexpected VE check detail: %v", check["detail"])
+	}
+	var table bytes.Buffer
+	if err := output.Write(&table, result, output.FormatTable); err != nil {
+		t.Fatalf("write doctor table: %v", err)
+	}
+	if !strings.Contains(table.String(), detail) {
+		t.Fatal("expected unverified VE credentials to be visible in table output")
+	}
+}
+
 // TestDoctorOnlineDynamicModeRetrievesProvider proves that --online doctor for
 // a dynamic profile builds the dynamic client and calls DescribeProjects,
 // exercising the provider's Retrieve path.

@@ -383,6 +383,9 @@ Exit Code:
   0 success
   2 missing required config/credentials
 
+For mode=ve, offline doctor reports VE credentials as unverified.
+Exit code 0 confirms local TLS configuration only.
+
 Agent:
   - Use doctor output to decide whether to proceed or reconfigure
 `)

@@ -92,6 +92,8 @@ volclog --profile NAME doctor
 - 登录缓存是否存在或是否需要刷新；
 - 是否启用了不安全的鉴权选项。
 
+使用 `mode=ve` 时，离线 `doctor` 的 `ve_credentials_verified` 项会显示 `ok: false`，表示 VE 凭据未验证。退出码 `0` 只表示 TLS 本地配置检查通过。
+
 真实验证使用：
 
 ```bash
