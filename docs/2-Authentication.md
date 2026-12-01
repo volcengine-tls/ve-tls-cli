@@ -442,7 +442,7 @@ Read the final JSON error on stderr. For failures with a known stage, `stage` an
 - The CLI never reads the Console password. Enter passwords and multi-factor authentication data only on the official HTTPS browser page.
 - Successful stdout contains only the profile, provider, region, endpoint, expiry, and masked AK. Raw AK, SK, SecurityToken, OAuth tokens, authorization codes, PKCE verifiers, and the internal device code must never appear in stdout, stderr, errors, or traces.
 - Device Code must write the verification URL and short-lived user code to stderr so the user can authorize. The user code is not persisted, but a terminal host may record stderr; never paste it into chats, tickets, CI logs, or other durable locations.
-- Console Login encrypts the temporary STS credentials and any `refresh_token` and `id_token` returned by the server. The cache defaults to `~/.volclog/login/cache/`. The CLI atomically replaces `<session-hash>.enc` under a session lock, with `0600` permissions on Unix and private ACLs on Windows. The profile records the login-session binding and TLS runtime configuration.
+- Console Login encrypts the temporary STS credentials and any `refresh_token` and `id_token` returned by the server. The cache defaults to `login/cache/` under the configuration directory. The CLI atomically replaces `<session-hash>.enc` under a session lock, with `0600` permissions on Unix and private ACLs on Windows. The profile records the login-session binding and TLS runtime configuration.
 - On **Linux, SSH hosts, and default Docker containers**, the cache uses a random key stored in `master.key` in the same `0700` directory. The key file has `0600` permissions. The same OS user can reuse the session from separate commands and after reconnecting over SSH. Reusing a session in a replacement container requires the cache directory and the profile's session binding on persistent storage accessible to the same user. Anyone who can read both the key and the ciphertext can recover the session. Treat the entire cache directory and its backups, image layers, or mounted volumes as credentials.
 - On **macOS**, the release uses the login Keychain for the cache directory key. If the Keychain is locked or the executable changes, use Keychain Access to unlock it and authorize the executable for the `volclog.console-login` item. On **Windows**, user-scoped DPAPI protects the session. Reuse depends on the same OS user and platform protection context.
 - A login failure never falls back to AK/SK from the environment or profile and never switches authorization flows automatically, preventing silent use of another identity.
@@ -458,6 +458,28 @@ volclog --profile console-dev doctor --online
 ```
 
 These commands read the TLS region and endpoint saved in the `console-dev` profile during login, so they do not need those values again. A successful login does not mean the target TLS permissions are already granted. Only a successful `doctor --online` confirms that the current temporary identity can complete TLS read-only access.
+
+#### Authorize the macOS executables in Keychain Access
+
+For a global npm installation, use the following paths to find the executables for the editions you use. The `file` output should identify a Mach-O executable. For other installations, select the executable you run directly.
+
+```bash
+npm_packages="$(npm root -g)"
+file "$npm_packages/@volcengine-tls/volclog/.volclog/bin/volclog"
+file "$npm_packages/@volcengine-tls/volclog-human/.volclog-human/bin/volclog-human"
+```
+
+1. Open **Keychain Access** from Spotlight. Select and unlock the **login** keychain, then find the item you use. The Console Login cache uses `volclog.console-login`. A configuration file with encrypted static credentials uses `volclog.static-credentials`.
+2. Double-click the item and open **Access Control**. Use **+** to add each executable you use. Press **Shift–Command–G** in the file picker to open the directory containing the binary. You can add both `volclog` and `volclog-human` to the same item. Save the changes. If macOS prompts for access to that item, you can also select **Always Allow** for the executable requesting access. [Apple Keychain Access instructions](https://support.apple.com/en-gb/guide/mac-help/kychn002/26/mac/26)
+
+Run the check for each edition you authorized with the same Console Login profile, config file, and cache directory.
+
+```bash
+volclog --profile console-dev doctor
+volclog-human --profile console-dev doctor
+```
+
+If the session is still valid, `credentials.present: true` confirms that the executable can read the cache. An upgrade that replaces an executable can require authorization again. If access is denied and the old executable is still listed, remove that entry and add the current binary. Save the changes and repeat the check.
 
 ### 5.7 Refresh and re-login
 
@@ -878,8 +900,8 @@ volclog configure delete ecs-tls
 
 | Method | Temporary state location | Hard expiry source | Refresh boundary | Cross-process reuse |
 | --- | --- | --- | --- | --- |
-| Static AK/SK | Profile, secrets file, or environment variables | N/A | Not refreshed automatically | Depends on the storage method the user chose |
-| Manual STS | Profile, secrets file, or environment variables | N/A | Not refreshed automatically | Depends on the storage method the user chose |
+| Static AK/SK | Profile, secrets file, or environment variables | N/A | Not refreshed automatically | Encrypted when saved by `configure set` |
+| Manual STS | Profile, secrets file, or environment variables | N/A | Not refreshed automatically | Encrypted when saved by `configure set` |
 | Console Login | `login/cache/` | Cached `IssuedAt` + `ExpiresIn` | 60 seconds before hard expiry | Yes |
 | SSO | `sso/cache/` | Service response (OAuth `ExpiresAt` and STS `Expiration`) | Both OAuth and STS are 60 seconds before hard expiry | Yes |
 | RAM Role ARN | Current process memory | Earlier of server `ExpiredTime` and request start + 1 hour | 60 seconds before hard expiry | No |
@@ -903,7 +925,7 @@ Default state directory:
 
 `volclog` manages this state independently. Do not manually copy or reuse authentication caches from other tools or state directories; cache file naming and lifecycle are internal to `volclog`.
 
-If `VOLCLOG_CONFIG` is set, the state root is the directory containing that configuration file.
+The default state root is `~/.volclog` for `volclog` and `~/.volclog-human` for `volclog-human`. If `VOLCLOG_CONFIG` is set, the state root is the directory containing that configuration file.
 
 You can override the cache directories separately:
 
@@ -912,7 +934,7 @@ export VOLCLOG_LOGIN_CACHE_DIRECTORY=/secure/path/login-cache
 export VOLCLOG_SSO_CACHE_DIRECTORY=/secure/path/sso-cache
 ```
 
-On Unix, the state root and cache directories are created with `0700` permissions, cache files with `0600` permissions, and the configuration file (`config.json`, or the file selected by `VOLCLOG_CONFIG`) — which may contain static AK/SK — is written with `0600` permissions. This is the Unix permission boundary for stored credentials. Do not commit cache directories or the configuration file to version control, and do not copy cache files between users.
+On Unix, the state root and cache directories are created with `0700` permissions, and cache and configuration files are written with `0600` permissions. Saved AK/SK and manual STS are encrypted on write. See [Configuration](3-Configuration.md#35-encrypt-saved-credentials-and-migrate-an-existing-configuration) for the key location and how to encrypt an existing plaintext config. Keep credential files and key material out of version control.
 
 ### 10.2 Fail closed
 

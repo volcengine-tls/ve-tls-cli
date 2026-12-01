@@ -153,12 +153,12 @@ func (DefaultProviderFactory) Console(configPath, profileName string, cfg config
 	return provider, reader, nil
 }
 
-func (DefaultProviderFactory) RamRoleARN(_ string, profileName string, cfg config.Config) (auth.Provider, error) {
+func (DefaultProviderFactory) RamRoleARN(configPath, profileName string, cfg config.Config) (auth.Provider, error) {
 	profile, ok := cfg.GetProfile(profileName)
 	if !ok {
 		return nil, errors.New("profile not found: " + profileName)
 	}
-	source, err := resolveWorkloadSourceCredential(profile, cfg)
+	source, err := resolveWorkloadSourceCredential(configPath, profileName, profile, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -207,29 +207,18 @@ func (DefaultProviderFactory) ECSRole(_ string, profileName string, cfg config.C
 	})
 }
 
-func resolveWorkloadSourceCredential(profile config.Profile, cfg config.Config) (sts.SourceCredential, error) {
-	accessKeyID := strings.TrimSpace(profile.AccessKeyID)
-	secretAccessKey := strings.TrimSpace(profile.SecretAccessKey)
-	sessionToken := strings.TrimSpace(profile.SecurityToken)
-	if credentialName := strings.TrimSpace(profile.CredRef); credentialName != "" {
-		credential, ok := cfg.GetCred(credentialName)
-		if !ok {
-			return sts.SourceCredential{}, errors.New("credential not found: " + credentialName)
-		}
-		if accessKeyID == "" {
-			accessKeyID = strings.TrimSpace(credential.AccessKeyID)
-		}
-		if secretAccessKey == "" {
-			secretAccessKey = strings.TrimSpace(credential.SecretAccessKey)
-		}
+func resolveWorkloadSourceCredential(path, name string, profile config.Profile, cfg config.Config) (sts.SourceCredential, error) {
+	source, err := cfg.OpenProfileCredentials(path, name, profile)
+	if err != nil {
+		return sts.SourceCredential{}, err
 	}
-	if accessKeyID == "" || secretAccessKey == "" {
+	if source.AccessKeyID == "" || source.SecretAccessKey == "" {
 		return sts.SourceCredential{}, errors.New("RAM role source credentials are missing: set inline access_key_id/secret_access_key or cred_ref on the profile")
 	}
 	return sts.SourceCredential{
-		AccessKeyID:     accessKeyID,
-		SecretAccessKey: secretAccessKey,
-		SessionToken:    sessionToken,
+		AccessKeyID:     source.AccessKeyID,
+		SecretAccessKey: source.SecretAccessKey,
+		SessionToken:    source.SecurityToken,
 	}, nil
 }
 
@@ -276,14 +265,18 @@ func BuildClient(request BuildClientRequest) (*tlsapi.Client, error) {
 		mode = config.AuthModeAK
 	}
 	if request.ForceStatic || mode == config.AuthModeAK {
+		profile, err := request.Config.OpenProfileCredentials(request.ConfigPath, request.ProfileName, request.Profile)
+		if err != nil {
+			return nil, err
+		}
 		return tlsapi.New(
-			request.Profile.Endpoint,
-			request.Profile.Region,
+			profile.Endpoint,
+			profile.Region,
 			request.SDKProfile,
-			request.Profile.AccessKeyID,
-			request.Profile.SecretAccessKey,
-			request.Profile.SecurityToken,
-			time.Duration(request.Profile.TimeoutSeconds)*time.Second,
+			profile.AccessKeyID,
+			profile.SecretAccessKey,
+			profile.SecurityToken,
+			time.Duration(profile.TimeoutSeconds)*time.Second,
 		)
 	}
 	if !config.IsProviderAuthMode(mode) {

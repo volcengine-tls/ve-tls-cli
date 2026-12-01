@@ -622,7 +622,7 @@ func TestResolveWorkloadSourceCredential(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := resolveWorkloadSourceCredential(test.profile, config.Config{Creds: test.creds})
+			got, err := resolveWorkloadSourceCredential("", "workload", test.profile, config.Config{Creds: test.creds})
 			if test.wantErr {
 				if err == nil {
 					t.Fatal("error=nil, want failure")

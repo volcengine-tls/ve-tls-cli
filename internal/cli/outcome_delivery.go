@@ -39,11 +39,12 @@ func (c *Context) recordDecodedResult(data any, err error) (any, error) {
 func (c *Context) captureTargetSnapshot() {
 	source := "profile_inline"
 	env := config.ResolveEnvCredentialStatus()
+	profile := config.ResolveProfileCredentialStatus(c.cfg, c.profile)
 	if c.resolution.Dynamic {
 		source = "provider"
 	} else if strings.TrimSpace(c.Profile) == "" && env.Present {
 		source = "environment"
-	} else if strings.TrimSpace(c.Profile) == "" && ((c.profile.AccessKeyID == "" && env.AK) || (c.profile.SecretAccessKey == "" && env.SK)) {
+	} else if strings.TrimSpace(c.Profile) == "" && ((!profile.AK && env.AK) || (!profile.SK && env.SK)) {
 		source = "mixed"
 	} else if strings.TrimSpace(c.profile.CredRef) != "" {
 		source = "profile_cred_ref"

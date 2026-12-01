@@ -36,7 +36,7 @@ func TestFileCacheLinuxSharesOnePrivateKeyAcrossSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	keyPath := filepath.Join(dir, "master.key")
-	key, err := readCacheKey(keyPath)
+	key, err := os.ReadFile(keyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,8 +50,11 @@ func TestFileCacheLinuxSharesOnePrivateKeyAcrossSessions(t *testing.T) {
 	if err := cache.Delete("a"); err != nil {
 		t.Fatal(err)
 	}
-	if after, err := readCacheKey(keyPath); err != nil || !bytes.Equal(key, after) {
+	if after, err := os.ReadFile(keyPath); err != nil || !bytes.Equal(key, after) {
 		t.Fatalf("key changed while deleting a session: %v", err)
+	}
+	if payload, present, err := cache.ReadRaw("b"); err != nil || !present || string(payload) != "b" {
+		t.Fatalf("remaining session after deletion: present=%v err=%v", present, err)
 	}
 	if err := os.Chmod(keyPath, 0o644); err != nil {
 		t.Fatal(err)

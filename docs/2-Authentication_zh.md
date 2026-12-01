@@ -442,7 +442,7 @@ Agent 协助登录时，先选能保留原登录进程、实时向用户显示 s
 - CLI 不读取 Console 密码；账号密码和多因素认证信息只能输入到官方 HTTPS 浏览器页面。
 - 成功结果的 stdout 只包含 profile、provider、Region、Endpoint、过期时间和脱敏 AK。raw AK、SK、SecurityToken、OAuth token、authorization code、PKCE verifier 和内部 device code 不得出现在 stdout、stderr、错误消息或 trace 中。
 - Device Code 流程必须把验证 URL 和短期 user code 写到 stderr 供用户完成授权。user code 不会落盘，但终端宿主可能记录 stderr；不要把它复制到聊天、工单、CI 日志或其他持久化位置。
-- 临时 STS 三元组及服务端返回的 `refresh_token`、`id_token` 加密后写入本地登录缓存，默认位于 `~/.volclog/login/cache/`。CLI 在会话锁下原子更新 `<会话哈希>.enc`，Unix 使用 `0600` 文件权限，Windows 使用私有 ACL。profile 记录登录会话绑定和 TLS 运行配置。
+- 临时 STS 三元组及服务端返回的 `refresh_token`、`id_token` 加密后写入本地登录缓存，默认位于配置文件所在目录的 `login/cache/`。CLI 在会话锁下原子更新 `<会话哈希>.enc`，Unix 使用 `0600` 文件权限，Windows 使用私有 ACL。profile 记录登录会话绑定和 TLS 运行配置。
 - **Linux、SSH 和默认 Docker**使用缓存目录内的 `master.key` 加密会话。每个目录生成一个随机密钥，目录权限为 `0700`，密钥文件权限为 `0600`。同一系统用户的独立命令和重连的 SSH 终端可复用会话。容器重建后如需复用，使用同一用户身份并让私有卷保留缓存目录及配置中的会话绑定。能够读取密钥和密文的人或进程可以解密会话。整个缓存目录应按凭据管理，包括它的备份、镜像层和挂载卷。
 - **macOS** 使用登录 Keychain 保管缓存目录的密钥，`volclog` 的发布版带有 Keychain 支持。遇到 Keychain 锁定或更换了可执行文件时，可在 Keychain Access 解锁并授权对应的 `volclog.console-login` 条目。**Windows** 使用当前用户的 DPAPI 加密会话。使用相同系统用户和系统保护环境才能复用缓存。
 - 登录失败不会回退到环境变量或 profile 中的 AK/SK，也不会自动切换授权流程，避免在用户不知情时使用另一个身份。
@@ -458,6 +458,28 @@ volclog --profile console-dev doctor --online
 ```
 
 这些命令从 `console-dev` profile 读取登录时保存的 TLS Region 和 Endpoint，不需要再次传入。登录成功不等于已经具备目标 TLS 权限。`doctor --online` 成功才说明当前临时身份可以完成 TLS 只读访问。
+
+#### 在 macOS 钥匙串中授权可执行文件
+
+通过 npm 全局安装时，用下面的命令找到你使用的版本对应的二进制。已安装的二进制在 `file` 输出中应显示为 Mach-O。通过其他方式安装时，选择终端里实际运行的可执行文件。
+
+```bash
+npm_packages="$(npm root -g)"
+file "$npm_packages/@volcengine-tls/volclog/.volclog/bin/volclog"
+file "$npm_packages/@volcengine-tls/volclog-human/.volclog-human/bin/volclog-human"
+```
+
+1. 从聚焦搜索打开 **钥匙串访问**，选中并解锁 **登录** 钥匙串，然后找到要授权的条目。Console Login 缓存目录使用 `volclog.console-login`，加密静态凭证的配置文件使用 `volclog.static-credentials`。
+2. 双击条目进入 **访问控制**，点 **+** 添加你使用的可执行文件。在文件选择器中按 **⇧⌘G**，前往二进制所在的目录。可以把 `volclog` 和 `volclog-human` 分别加入同一个条目，然后存储更改。若 macOS 弹出该条目的访问提示，也可以为正在请求访问的程序选择 **始终允许**。[Apple 钥匙串授权说明](https://support.apple.com/en-gb/guide/mac-help/kychn002/26/mac/26)
+
+用同一个 Console Login profile、配置文件和缓存目录，分别验证已授权的版本。
+
+```bash
+volclog --profile console-dev doctor
+volclog-human --profile console-dev doctor
+```
+
+会话仍有效时，`credentials.present: true` 表示该程序可以读取缓存。覆盖升级后若遇访问拒绝，且旧可执行文件仍在访问列表中，移除旧条目并添加当前二进制。保存后再次验证。
 
 ### 5.7 刷新和重新登录
 
@@ -878,8 +900,8 @@ volclog configure delete ecs-tls
 
 | 方式 | 临时状态保存位置 | 硬过期来源 | 刷新边界 | 跨进程复用 |
 | --- | --- | --- | --- | --- |
-| 静态 AK/SK | profile、secrets file 或环境变量 | 不适用 | 不自动刷新 | 取决于用户选择的保存方式 |
-| 手工 STS | profile、secrets file 或环境变量 | 不适用 | 不自动刷新 | 取决于用户选择的保存方式 |
+| 静态 AK/SK | profile、secrets file 或环境变量 | 不适用 | 不自动刷新 | `configure set` 保存时加密 |
+| 手工 STS | profile、secrets file 或环境变量 | 不适用 | 不自动刷新 | `configure set` 保存时加密 |
 | Console Login | `login/cache/` | 缓存的 `IssuedAt` + `ExpiresIn` | 硬过期前 60 秒 | 是 |
 | SSO | `sso/cache/` | 服务响应（OAuth `ExpiresAt` 和 STS `Expiration`） | OAuth 和 STS 均为硬过期前 60 秒 | 是 |
 | RAM Role ARN | 当前进程内存 | 服务端 `ExpiredTime` 与请求开始加一小时两者中较早者 | 硬过期前 60 秒 | 否 |
@@ -903,7 +925,7 @@ Console Login、SSO、RAM Role ARN、OIDC 和 ECS Role 的硬过期值由签发�
 
 `volclog` 独立管理这些状态。不要从其他工具或状态目录手工复制或复用鉴权缓存；缓存文件命名和生命周期属于 `volclog` 的内部实现。
 
-如果设置了 `VOLCLOG_CONFIG`，state root 为该配置文件所在目录。
+`volclog` 默认使用 `~/.volclog`，`volclog-human` 默认使用 `~/.volclog-human`。设置 `VOLCLOG_CONFIG` 后，状态目录为该配置文件所在目录。
 
 可以分别覆盖缓存目录：
 
@@ -912,7 +934,7 @@ export VOLCLOG_LOGIN_CACHE_DIRECTORY=/secure/path/login-cache
 export VOLCLOG_SSO_CACHE_DIRECTORY=/secure/path/sso-cache
 ```
 
-在 Unix 上，state root 和缓存目录以 `0700` 权限创建，缓存文件以 `0600` 权限写入，配置文件（`config.json`，或 `VOLCLOG_CONFIG` 指定的文件）——可能包含静态 AK/SK——以 `0600` 权限写入。这是存储凭证的 Unix 权限边界。不要把缓存目录或配置文件提交到版本控制，也不要在用户之间复制缓存文件。
+在 Unix 上，状态目录和缓存目录以 `0700` 权限创建，缓存文件和配置文件以 `0600` 权限写入。CLI 会加密新保存的 AK/SK 和手工 STS。密钥存放位置和旧配置迁移步骤见 [配置](3-Configuration_zh.md#35-凭证加密与旧配置迁移)。凭证文件和密钥都应留在版本控制之外。
 
 ### 10.2 失败关闭
 

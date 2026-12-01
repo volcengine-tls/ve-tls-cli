@@ -20,6 +20,15 @@ import (
 	"github.com/volcengine-tls/ve-tls-cli/internal/output"
 )
 
+func openTestProfileCredentials(t *testing.T, cfg config.Config, path, name string, profile config.Profile) config.Profile {
+	t.Helper()
+	opened, err := cfg.OpenProfileCredentials(path, name, profile)
+	if err != nil {
+		t.Fatalf("open configured credentials: %v", err)
+	}
+	return opened
+}
+
 func TestConfigureSetPreservesExistingAuthFields(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("VOLCLOG_CONFIG", path)
@@ -75,6 +84,7 @@ func TestConfigureSetPreservesExistingAuthFields(t *testing.T) {
 	if !ok {
 		t.Fatal("updated profile not found")
 	}
+	profile = openTestProfileCredentials(t, loaded, path, "existing", profile)
 	if profile.AccessKeyID != "new-ak" ||
 		profile.SecretAccessKey != "new-sk" ||
 		profile.Region != "ap-singapore-1" ||
@@ -573,6 +583,7 @@ func TestConfigureSetConcurrentWithDynamicLoginPatchPreservesBoth(t *testing.T) 
 		t.Fatalf("decode final config: %v", err)
 	}
 	static, _ := got.GetProfile("static")
+	static = openTestProfileCredentials(t, got, path, "static", static)
 	if static.AccessKeyID != "new-ak" || static.SecretAccessKey != "new-sk" || static.Mode != config.AuthModeAK {
 		t.Fatalf("static configure set missing: %+v", static)
 	}
@@ -1701,6 +1712,7 @@ func TestConfigureSetWithoutModePreservesLegacyAKBehavior(t *testing.T) {
 	if p.Mode != config.AuthModeAK {
 		t.Fatalf("mode=%q, want %q", p.Mode, config.AuthModeAK)
 	}
+	p = openTestProfileCredentials(t, loaded, path, "legacy", p)
 	if p.AccessKeyID != "AKLTlegacy" || p.SecretAccessKey != "sk-legacy" {
 		t.Fatalf("ak/sk not set: %+v", p)
 	}
@@ -2005,6 +2017,7 @@ func TestConfigureSetRamRoleARNRequiresSourceAndBinding(t *testing.T) {
 	if p.AccountID != "2100000000" || p.RoleName != "TLSAdminRole" {
 		t.Fatalf("binding not stored: %+v", p)
 	}
+	p = openTestProfileCredentials(t, loaded, path, "r1", p)
 	if p.SecurityToken != "sts-token" {
 		t.Fatalf("source token not stored: %q", p.SecurityToken)
 	}
@@ -2163,6 +2176,7 @@ func TestConfigureSetExplicitAKValidatesMergedProfile(t *testing.T) {
 	if !ok {
 		t.Fatal("profile not found")
 	}
+	p = openTestProfileCredentials(t, loaded, path, "a1", p)
 	if p.AccessKeyID != "AKLTnew" || p.SecretAccessKey != "sk-new" {
 		t.Fatalf("ak/sk not set: %+v", p)
 	}
@@ -2395,13 +2409,11 @@ func TestConfigureSetExplicitModeRotatesExistingCredRef(t *testing.T) {
 	if !ok {
 		t.Fatal("profile not found")
 	}
-	if p.AccessKeyID != "" || p.SecretAccessKey != "" {
-		t.Fatalf("inline creds must be cleared when cred-ref is set: %+v", p)
+	inline := p.InlineCredentialStatus()
+	if inline.AK || inline.SK {
+		t.Fatal("inline credentials must be cleared when cred-ref is set")
 	}
-	cred, ok := loaded.GetCred("ma-abc")
-	if !ok {
-		t.Fatal("stored credential not found")
-	}
+	cred := openTestProfileCredentials(t, loaded, path, "p1", p)
 	if cred.AccessKeyID != "AKLTnew" || cred.SecretAccessKey != "sk-new" {
 		t.Fatalf("stored credential not rotated: %+v", cred)
 	}
@@ -2457,10 +2469,7 @@ func TestConfigureSetExplicitModePartialCredRefUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load config: %v", err)
 	}
-	cred, ok := loaded.GetCred("ma-abc")
-	if !ok {
-		t.Fatal("stored credential not found")
-	}
+	cred := openTestProfileCredentials(t, loaded, path, "p1", config.Profile{CredRef: "ma-abc"})
 	if cred.AccessKeyID != "AKLTkeep" {
 		t.Fatalf("stored AK was not preserved during partial update: %q", cred.AccessKeyID)
 	}

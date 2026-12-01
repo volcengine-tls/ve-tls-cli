@@ -541,7 +541,7 @@ func scopeSatisfiesFrozen(returnedScope string) bool {
 type FileCache struct {
 	store      *securestore.Store
 	dir        string
-	protection cacheProtection
+	protection securestore.Protector
 }
 
 // NewFileCache creates a FileCache rooted at dir. The dir must be explicitly
@@ -559,12 +559,18 @@ func NewFileCache(dir string) (*FileCache, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &FileCache{store: store, dir: root, protection: newCacheProtection(root, store)}, nil
+	protection, err := store.Protector(securestore.ProtectionOptions{
+		Namespace: "console", KeychainService: "volclog.console-login",
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &FileCache{store: store, dir: root, protection: protection}, nil
 }
 
 func (c *FileCache) Prepare(ctx context.Context) error {
 	return c.store.WithLock(ctx, "console", "prepare", func() error {
-		return c.protection.prepare(ctx)
+		return c.protection.Prepare(ctx)
 	})
 }
 
@@ -635,7 +641,7 @@ func (c *FileCache) ReadRaw(loginSession string) ([]byte, bool, error) {
 	if !ok {
 		return nil, false, errCacheInvalid
 	}
-	cleartext, err := c.protection.open(loginSession, payload)
+	cleartext, err := c.protection.Open([]byte(cacheHeader+loginSession), payload)
 	if err != nil {
 		return nil, false, err
 	}
@@ -686,7 +692,7 @@ func (c *FileCache) WriteRaw(loginSession string, data []byte) error {
 	} else if !errors.Is(lerr, os.ErrNotExist) {
 		return lerr
 	}
-	payload, err := c.protection.seal(loginSession, data)
+	payload, err := c.protection.Seal([]byte(cacheHeader+loginSession), data)
 	if err != nil {
 		return err
 	}

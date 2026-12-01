@@ -9,6 +9,7 @@ import (
 	"github.com/volcengine-tls/ve-tls-cli/internal/auth"
 	"github.com/volcengine-tls/ve-tls-cli/internal/auth/console"
 	"github.com/volcengine-tls/ve-tls-cli/internal/config"
+	"github.com/volcengine-tls/ve-tls-cli/internal/securestore"
 )
 
 func classifyError(err error, requestID string, statusCode int, group string) (errPayload, int) {
@@ -167,6 +168,21 @@ func classifyError(err error, requestID string, statusCode int, group string) (e
 			RequestID:  requestID,
 			StatusCode: statusCode,
 			Kind:       "auth",
+		}, 2
+	}
+	var credentialHint string
+	switch {
+	case errors.Is(err, securestore.ErrKeyLocked):
+		credentialHint = "unlock the login Keychain and authorize this executable for the volclog.static-credentials item in Keychain Access"
+	case errors.Is(err, securestore.ErrKeyMissing), errors.Is(err, securestore.ErrKeyUnavailable), errors.Is(err, securestore.ErrCiphertextInvalid):
+		credentialHint = "check access to the local credential encryption key or reconfigure with credentials from the original issuer"
+	}
+	if credentialHint != "" {
+		return errPayload{
+			RequestID:  requestID,
+			StatusCode: statusCode,
+			Kind:       "auth",
+			Hint:       credentialHint,
 		}, 2
 	}
 	if strings.HasPrefix(msg, "missing --") ||

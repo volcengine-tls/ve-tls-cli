@@ -639,7 +639,7 @@ func newProductionLoginAdapter(ctx *Context) (*loginAdapter, error) {
 	// Resolve the cache directory through the same shared resolver used by the
 	// dynamic provider factory, so login writes and TLS/Doctor/configure reads
 	// target the same root. The actual config path is derived the same way the
-	// CLI resolves it at startup (VOLCLOG_CONFIG or ~/.volclog/config.json).
+	// CLI resolves it at startup (VOLCLOG_CONFIG or the edition's default).
 	cfgPath, err := config.DefaultConfigPath()
 	if err != nil {
 		return nil, fmt.Errorf("resolve config path: %w", err)

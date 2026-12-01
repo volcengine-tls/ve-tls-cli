@@ -198,22 +198,8 @@ func workloadSourceType(mode string, profile config.Profile) string {
 func workloadSourceReady(mode string, profile config.Profile, cfg config.Config) bool {
 	switch mode {
 	case config.AuthModeRamRoleARN:
-		accessKeyID := strings.TrimSpace(profile.AccessKeyID)
-		secretAccessKey := strings.TrimSpace(profile.SecretAccessKey)
-		if credRef := strings.TrimSpace(profile.CredRef); credRef != "" {
-			if credential, ok := cfg.GetCred(credRef); ok {
-				if accessKeyID == "" {
-					accessKeyID = strings.TrimSpace(credential.AccessKeyID)
-				}
-				if secretAccessKey == "" {
-					secretAccessKey = strings.TrimSpace(credential.SecretAccessKey)
-				}
-			} else {
-				return false
-			}
-		}
-		return accessKeyID != "" &&
-			secretAccessKey != "" &&
+		status := config.ResolveProfileCredentialStatus(cfg, profile)
+		return status.Present && status.Source != "profile_cred_ref_missing" &&
 			strings.TrimSpace(profile.AccountID) != "" &&
 			strings.TrimSpace(profile.RoleName) != ""
 	case config.AuthModeOIDC:

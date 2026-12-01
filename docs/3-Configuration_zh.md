@@ -10,7 +10,7 @@
 
 | 文件 | 默认位置 | 用途 | 创建时权限 |
 | --- | --- | --- | --- |
-| 配置文件 | `$HOME/.volclog/config.json` | 配置档、共享凭证、SSO 会话、`current_profile` | 目录 `0700`，文件 `0600` |
+| 配置文件 | `volclog` 使用 `$HOME/.volclog/config.json`，`volclog-human` 使用 `$HOME/.volclog-human/config.json` | 配置档、共享凭证、SSO 会话、`current_profile` | 目录 `0700`，文件 `0600` |
 | 项目配置 | `.volclog/cli.config.json`（当前工作目录） | 当前目录的非敏感运行时默认值 | 目录 `0700`，文件 `0600` |
 
 CLI 在创建新路径时请求 `0700` 目录和 `0600` 文件。已有的目录和文件可能保留其当前权限，因为 `MkdirAll`、`WriteFile` 和追加打开不会修复已有的、权限过宽的模式。必要时请检查并收紧已有路径的权限。
@@ -20,6 +20,14 @@ CLI 在创建新路径时请求 `0700` 目录和 `0600` 文件。已有的目录
 ```bash
 VOLCLOG_CONFIG=/path/to/config.json volclog configure list
 ```
+
+从 `volclog-human` 1.2.2 升级后，如果想继续使用原 profile，将 `VOLCLOG_CONFIG` 指向原配置文件。
+
+```bash
+VOLCLOG_CONFIG="$HOME/.volclog/config.json" volclog-human configure list
+```
+
+后续操作沿用同一路径。Console Login 和 SSO 的默认缓存也从这个配置文件所在的目录查找。需要独立状态时，用 human 版自己的默认目录配置 profile。
 
 项目配置仅从当前工作目录加载。CLI **不会**向上遍历父目录查找 `.volclog/cli.config.json`；如果工作目录中不存在该文件，则不应用任何项目配置。
 
@@ -100,6 +108,24 @@ volclog configure set --profile NAME \
 ### 3.4 清理与存储指导
 
 没有字段级别的擦除命令。要从配置档中移除休眠的静态字段，请删除并重新创建该配置档，或使用经批准的安全配置工具管理配置文件。在删除共享凭证引用之前（见第 4 节），请确认没有其他配置档引用它。
+
+### 3.5 凭证加密与旧配置迁移
+
+`configure set` 会加密保存的 AK、SK 和 Session Token，包括 RAM Role ARN 源凭证和通过 `--cred-ref` 保存的共享密钥。profile 名称、凭证引用、Region 和 Endpoint 仍可从配置文件中查看。CLI 在请求签名或在线检查凭证时解密。环境变量、单次命令传入的凭证和 `--secrets-file` 由调用方管理。
+
+macOS 将配置文件的加密密钥保存在登录钥匙串的 `volclog.static-credentials` 条目中。更换可执行文件后，如果 macOS 拒绝访问，用当前二进制更新该条目的访问列表。[钥匙串操作步骤](2-Authentication_zh.md#在-macos-钥匙串中授权可执行文件)
+
+分别用需要使用的版本运行 `--profile NAME doctor --online`，确认当前可执行文件能用保存的凭证访问 TLS 只读接口。离线 `doctor` 只检查配置里是否有凭证。
+
+Linux 使用随机密钥，文件为 `<配置文件实际路径>.keys/master.key`，目录权限为 `0700`，密钥文件权限为 `0600`。同时包含配置和密钥的备份应按凭证保管。Windows 使用当前用户范围内的 DPAPI。
+
+升级后，原有明文配置仍能使用。等共用该配置文件的 CLI 全部升级后，执行：
+
+```bash
+volclog configure migrate-credentials
+```
+
+使用自定义配置时，执行命令时保留原来的 `VOLCLOG_CONFIG`。迁移会一次性加密各 profile 的内联凭证和共享凭证，保留原 profile 名称、默认 profile 和引用关系。可以重复执行。旧版本 CLI 无法使用迁移后的凭证。换机或无法访问原加密密钥时，可用原始凭证重新配置。迁移只更新选中的配置文件，迁移前的备份仍可能有明文。
 
 ## 4. 共享凭证引用
 

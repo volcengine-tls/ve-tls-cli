@@ -113,15 +113,25 @@ func runDoctorNetworkChecks(ctx *Context, state *doctorRuntimeState) {
 			// Do not let the static client fill an incomplete profile from env.
 			clientErr = errors.New("missing access key id or secret access key")
 		} else {
-			client, clientErr = tlsapi.New(
-				state.endpoint,
-				state.region,
-				state.profileName,
-				state.credStatus.AccessKeyID,
-				state.credStatus.SecretAccessKey,
-				state.credStatus.SecurityToken,
-				timeout,
-			)
+			credentials := config.Profile{
+				AccessKeyID:     state.credStatus.AccessKeyID,
+				SecretAccessKey: state.credStatus.SecretAccessKey,
+				SecurityToken:   state.credStatus.SecurityToken,
+			}
+			if state.credSource != "env" {
+				credentials, clientErr = state.cfg.OpenProfileCredentials(state.cfgPath, state.profileName, state.profile)
+			}
+			if clientErr == nil {
+				client, clientErr = tlsapi.New(
+					state.endpoint,
+					state.region,
+					state.profileName,
+					credentials.AccessKeyID,
+					credentials.SecretAccessKey,
+					credentials.SecurityToken,
+					timeout,
+				)
+			}
 		}
 		if clientErr != nil {
 			detail = clientErr.Error()

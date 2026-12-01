@@ -224,7 +224,7 @@ func UpdateFile(path string, perm fs.FileMode, fn func(current []byte) ([]byte, 
 	if strings.TrimSpace(path) == "" {
 		return ErrInvalidPath
 	}
-	canonical, err := canonicalPath(path)
+	canonical, err := CanonicalFilePath(path)
 	if err != nil {
 		return err
 	}
@@ -412,7 +412,7 @@ func canonicalLockPath(path string) (string, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	return canonicalPath(path)
+	return CanonicalFilePath(path)
 }
 
 func retainProcessLock(path string) *processLock {
@@ -442,7 +442,8 @@ func processLockRegistrySize() int {
 	return len(processLockRegistry.entries)
 }
 
-func canonicalPath(path string) (string, error) {
+// CanonicalFilePath resolves an existing file or the path where it will be created.
+func CanonicalFilePath(path string) (string, error) {
 	absolute, err := filepath.Abs(filepath.Clean(path))
 	if err != nil {
 		return "", err

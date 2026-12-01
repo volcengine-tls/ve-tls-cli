@@ -10,7 +10,7 @@ This guide covers how `volclog` resolves configuration: where files live, how pr
 
 | File | Default location | Purpose | Permissions on creation |
 | --- | --- | --- | --- |
-| Config file | `$HOME/.volclog/config.json` | Profiles, shared credentials, SSO sessions, `current_profile` | dir `0700`, file `0600` |
+| Config file | `$HOME/.volclog/config.json` for `volclog`, `$HOME/.volclog-human/config.json` for `volclog-human` | Profiles, shared credentials, SSO sessions, `current_profile` | dir `0700`, file `0600` |
 | Project config | `.volclog/cli.config.json` (current working directory) | Non-secret runtime defaults for the current directory | dir `0700`, file `0600` |
 
 The CLI requests `0700` directories and `0600` files when it creates new paths. Existing directories and files may retain their current permissions, because `MkdirAll`, `WriteFile`, and append-open do not repair an existing overly permissive mode. Inspect and tighten existing paths when needed.
@@ -20,6 +20,14 @@ The config file path can be overridden with the `VOLCLOG_CONFIG` environment var
 ```bash
 VOLCLOG_CONFIG=/path/to/config.json volclog configure list
 ```
+
+To keep using a configuration created by `volclog-human` 1.2.2 after upgrading, set `VOLCLOG_CONFIG` to the original file when running the human edition.
+
+```bash
+VOLCLOG_CONFIG="$HOME/.volclog/config.json" volclog-human configure list
+```
+
+Use the same path for later commands. Console Login and SSO find their default caches alongside that configuration. For separate state, configure the human edition using its own default directory.
 
 The project config is loaded from the current working directory only. The CLI does **not** traverse parent directories looking for `.volclog/cli.config.json`; if the file is absent in the working directory, no project config is applied.
 
@@ -100,6 +108,24 @@ For Console Login and SSO, the dedicated flows patch the login bindings while an
 ### 3.4 Cleanup and storage guidance
 
 There is no field-level scrub command. To remove dormant static fields from a profile, delete and recreate the profile, or manage the config file with an approved secure configuration tool. Before deleting a shared credential reference (see section 4), confirm no other profile references it.
+
+### 3.5 Encrypt saved credentials and migrate an existing configuration
+
+`configure set` encrypts saved AK/SK and Session Tokens, including RAM Role ARN source credentials and keys saved with `--cred-ref`. Profile names, references, regions, and endpoints are readable in the config file. The CLI decrypts credentials when signing a request or checking credentials online. Environment variables, command-line credentials used for a single request, and `--secrets-file` are process inputs. Their contents stay outside the CLI's credential storage.
+
+On macOS, the login Keychain holds the configuration's key in `volclog.static-credentials`. If macOS denies access after replacing an executable, update that item's access list with the current binary. Follow the [Keychain Access steps](2-Authentication.md#authorize-the-macos-executables-in-keychain-access).
+
+Run `volclog --profile NAME doctor --online` or its human edition equivalent to verify that the current executable can use the saved credentials for a read-only TLS request. Offline `doctor` checks the presence of the configured fields.
+
+On Linux, `volclog` uses a random key in `<resolved config path>.keys/master.key` with file mode `0600` inside a `0700` directory. Treat backups containing both the Linux key and config as credentials. On Windows, it uses DPAPI scoped to the current Windows user.
+
+Existing plaintext profiles still work. Upgrade every CLI that shares the file before you run:
+
+```bash
+volclog configure migrate-credentials
+```
+
+Run the command with the same `VOLCLOG_CONFIG` if you use a custom file. It encrypts inline credentials and shared entries in a single update, preserving profile names, the default profile, and credential references. You can rerun it safely. Older CLI versions cannot use migrated credentials. On a different machine or after losing access to the encryption key, reconfigure with credentials from the original issuer. Migration only updates the selected config file, so any earlier backups may still contain plaintext.
 
 ## 4. Shared credential references
 
