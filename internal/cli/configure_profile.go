@@ -254,6 +254,7 @@ func configureSetLegacy(ctx *Context, args []string) (any, error) {
 			return errors.New("missing required fields: --region")
 		}
 		if err := latest.PatchProfile(name, func(existing *config.Profile) error {
+			existing.ReplaceEncryptedFields(true, true, true)
 			existing.AccessKeyID = candidate.AccessKeyID
 			existing.SecretAccessKey = candidate.SecretAccessKey
 			existing.SecurityToken = candidate.SecurityToken
@@ -270,7 +271,13 @@ func configureSetLegacy(ctx *Context, args []string) (any, error) {
 		if latest.CurrentProfile == "" {
 			latest.CurrentProfile = name
 		}
-		return nil
+		if credPresent && candidate.CredRef != "" {
+			if _, err := latest.ProtectNamedCredential(ctx.cfgPath, candidate.CredRef); err != nil {
+				return err
+			}
+		}
+		_, err := latest.ProtectProfileCredentials(ctx.cfgPath, name)
+		return err
 	}); err != nil {
 		return nil, err
 	}
@@ -464,6 +471,7 @@ func configureSetExplicitMode(ctx *Context, args []string) (any, error) {
 	)
 	if err := ctx.UpdateConfig(func(latest *config.Config) error {
 		existing, _ := latest.GetProfile(name)
+		existing.ReplaceEncryptedFields(set["ak"], set["sk"], set["token"])
 
 		// Patch only the flags explicitly supplied on this invocation so that
 		// dormant fields from a previous mode survive a mode switch.
@@ -514,61 +522,43 @@ func configureSetExplicitMode(ctx *Context, args []string) (any, error) {
 		// update. When --ak/--sk are supplied alongside a cred-ref in ak/ramrolearn,
 		// merge the supplied parts with the stored credential, persist the merged
 		// AK/SK, clear the inline fields, and mask the stored AK.
+		var updatedCred string
 		if (normalized == config.AuthModeAK || normalized == config.AuthModeRamRoleARN) &&
 			strings.TrimSpace(existing.CredRef) != "" {
 			credName := strings.TrimSpace(existing.CredRef)
 			stored, hasStored := latest.GetCred(credName)
+			if !hasStored && !(set["ak"] && set["sk"]) {
+				return errors.New("credential not found: " + credName)
+			}
 
-			mergedAK := stored.AccessKeyID
-			mergedSK := stored.SecretAccessKey
+			stored.ReplaceEncryptedKeys(set["ak"], set["sk"])
 			if set["ak"] {
-				mergedAK = strings.TrimSpace(ak)
+				stored.AccessKeyID = strings.TrimSpace(ak)
 			}
 			if set["sk"] {
-				mergedSK = strings.TrimSpace(sk)
+				stored.SecretAccessKey = strings.TrimSpace(sk)
 			}
-
-			switch {
-			case hasStored:
-				// Existing credential: the merged result must have a non-empty
-				// AK and SK. Validate before PutCred so a partial/empty merge
-				// never corrupts the store (also catches pre-existing broken
-				// credentials).
-				if strings.TrimSpace(mergedAK) == "" {
+			status := stored.KeyStatus()
+			if !status.AK {
+				if hasStored {
 					return errors.New("credential " + credName + " has empty access key id; supply --ak or fix the stored credential")
 				}
-				if strings.TrimSpace(mergedSK) == "" {
+				return errors.New("credential " + credName + " has empty access key id; supply a non-empty --ak")
+			}
+			if !status.SK {
+				if hasStored {
 					return errors.New("credential " + credName + " has empty secret access key; supply --sk or fix the stored credential")
 				}
-				latest.PutCred(credName, config.Credential{
-					AccessKeyID:     mergedAK,
-					SecretAccessKey: mergedSK,
-				})
-			case set["ak"] && set["sk"]:
-				// New credential: both AK and SK must be non-empty to create it.
-				if strings.TrimSpace(mergedAK) == "" {
-					return errors.New("credential " + credName + " has empty access key id; supply a non-empty --ak")
-				}
-				if strings.TrimSpace(mergedSK) == "" {
-					return errors.New("credential " + credName + " has empty secret access key; supply a non-empty --sk")
-				}
-				latest.PutCred(credName, config.Credential{
-					AccessKeyID:     mergedAK,
-					SecretAccessKey: mergedSK,
-				})
-			default:
-				// No stored credential and not enough supplied parts to create
-				// one: the referenced credential is missing.
-				return errors.New("credential not found: " + credName)
+				return errors.New("credential " + credName + " has empty secret access key; supply a non-empty --sk")
 			}
-
-			cred, ok := latest.GetCred(credName)
-			if !ok {
-				return errors.New("credential not found: " + credName)
+			if set["ak"] || set["sk"] {
+				latest.PutCred(credName, stored)
+				updatedCred = credName
 			}
-			maskedAK = config.MaskAK(cred.AccessKeyID)
+			maskedAK = config.MaskAK(stored.AccessKeyID)
 			existing.AccessKeyID = ""
 			existing.SecretAccessKey = ""
+			existing.ReplaceEncryptedFields(true, true, false)
 		} else {
 			maskedAK = config.MaskAK(existing.AccessKeyID)
 		}
@@ -581,6 +571,15 @@ func configureSetExplicitMode(ctx *Context, args []string) (any, error) {
 		finalProf = existing
 		if latest.CurrentProfile == "" {
 			latest.CurrentProfile = name
+		}
+		if updatedCred != "" {
+			if _, err := latest.ProtectNamedCredential(ctx.cfgPath, updatedCred); err != nil {
+				return err
+			}
+		}
+		if set["ak"] || set["sk"] || set["token"] {
+			_, err := latest.ProtectProfileCredentials(ctx.cfgPath, name)
+			return err
 		}
 		return nil
 	}); err != nil {
@@ -607,13 +606,13 @@ func configureSetExplicitMode(ctx *Context, args []string) (any, error) {
 func validateWorkloadProfile(p config.Profile, mode string) error {
 	switch mode {
 	case config.AuthModeAK:
-		hasSource := (strings.TrimSpace(p.AccessKeyID) != "" && strings.TrimSpace(p.SecretAccessKey) != "") ||
+		hasSource := p.InlineCredentialStatus().Present ||
 			strings.TrimSpace(p.CredRef) != ""
 		if !hasSource {
 			return errors.New("missing required fields: --ak --sk (or --cred-ref <name>)")
 		}
 	case config.AuthModeRamRoleARN:
-		hasSource := (strings.TrimSpace(p.AccessKeyID) != "" && strings.TrimSpace(p.SecretAccessKey) != "") ||
+		hasSource := p.InlineCredentialStatus().Present ||
 			strings.TrimSpace(p.CredRef) != ""
 		if !hasSource {
 			return errors.New("missing required source credentials: --ak --sk (or --cred-ref <name>)")

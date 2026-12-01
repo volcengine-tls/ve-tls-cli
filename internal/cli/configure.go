@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"strings"
+
+	"github.com/volcengine-tls/ve-tls-cli/internal/config"
 )
 
 func runConfigure(ctx *Context, args []string, ssoFactory ssoAdapterFactory) (any, error) {
@@ -27,6 +29,8 @@ func runConfigure(ctx *Context, args []string, ssoFactory ssoAdapterFactory) (an
 		switch command {
 		case "set":
 			out, err = configureSet(ctx, commandArgs)
+		case "migrate-credentials":
+			out, err = configureMigrateCredentials(ctx, commandArgs)
 		case "use":
 			out, err = configureUse(ctx, commandArgs)
 		case "show":
@@ -54,6 +58,22 @@ func runConfigure(ctx *Context, args []string, ssoFactory ssoAdapterFactory) (an
 		}
 		return out, withScopedHelpHint(err, "volclog configure "+command)
 	})
+}
+
+func configureMigrateCredentials(ctx *Context, args []string) (any, error) {
+	if len(args) != 0 {
+		return nil, errors.New("configure migrate-credentials accepts no arguments")
+	}
+	var profiles, shared int
+	err := ctx.UpdateConfig(func(cfg *config.Config) error {
+		var migrateErr error
+		profiles, shared, migrateErr = cfg.MigrateCredentials(ctx.cfgPath)
+		return migrateErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]int{"migrated_profiles": profiles, "migrated_shared_credentials": shared}, nil
 }
 
 func runConfigureProfile(ctx *Context, args []string) (any, error) {

@@ -21,6 +21,7 @@ Commands:
   project      Manage project defaults (show/set)
   profile      Alias commands: add/use/show/list/delete
   cred         Manage shared credentials (delete)
+  migrate-credentials  Encrypt saved plaintext credentials
   use          Set default profile
   show         Show a profile
   list         List profiles
@@ -89,6 +90,7 @@ Examples:
   tlsctl configure project set --output json --output-mode file --output-dir ./out
   tlsctl --profile tenant-a-sg tool exec project.describe-projects --input '{"PageSize":20}'
   tlsctl configure list
+  tlsctl configure migrate-credentials
   tlsctl configure delete tenant-a-sg
   tlsctl configure delete --prefix tenant-a --yes
   tlsctl configure cred delete ma-abc-root

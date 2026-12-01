@@ -21,27 +21,29 @@ const (
 )
 
 type Credential struct {
-	AccessKeyID     string `json:"access_key_id"`
-	SecretAccessKey string `json:"secret_access_key"`
+	EncryptedCredentials *encryptedCredentials `json:"encrypted_credentials,omitempty"`
+	AccessKeyID          string                `json:"access_key_id,omitempty"`
+	SecretAccessKey      string                `json:"secret_access_key,omitempty"`
 }
 
 type Profile struct {
-	AccessKeyID     string `json:"access_key_id"`
-	SecretAccessKey string `json:"secret_access_key"`
-	SecurityToken   string `json:"security_token,omitempty"`
-	Region          string `json:"region,omitempty"`
-	Endpoint        string `json:"endpoint,omitempty"`
-	TimeoutSeconds  int    `json:"timeout_seconds,omitempty"`
-	CredRef         string `json:"cred_ref,omitempty"`
-	Mode            string `json:"mode,omitempty"`
-	SSOSessionName  string `json:"sso-session-name,omitempty"`
-	AccountID       string `json:"account-id,omitempty"`
-	RoleName        string `json:"role-name,omitempty"`
-	LoginSession    string `json:"login-session,omitempty"`
-	STSExpiration   int64  `json:"sts-expiration,omitempty"`
-	OIDCTokenFile   string `json:"oidc-token-file,omitempty"`
-	RoleTRN         string `json:"role-trn,omitempty"`
-	DisableSSL      bool   `json:"disable-ssl,omitempty"`
+	EncryptedCredentials *encryptedCredentials `json:"encrypted_credentials,omitempty"`
+	AccessKeyID          string                `json:"access_key_id,omitempty"`
+	SecretAccessKey      string                `json:"secret_access_key,omitempty"`
+	SecurityToken        string                `json:"security_token,omitempty"`
+	Region               string                `json:"region,omitempty"`
+	Endpoint             string                `json:"endpoint,omitempty"`
+	TimeoutSeconds       int                   `json:"timeout_seconds,omitempty"`
+	CredRef              string                `json:"cred_ref,omitempty"`
+	Mode                 string                `json:"mode,omitempty"`
+	SSOSessionName       string                `json:"sso-session-name,omitempty"`
+	AccountID            string                `json:"account-id,omitempty"`
+	RoleName             string                `json:"role-name,omitempty"`
+	LoginSession         string                `json:"login-session,omitempty"`
+	STSExpiration        int64                 `json:"sts-expiration,omitempty"`
+	OIDCTokenFile        string                `json:"oidc-token-file,omitempty"`
+	RoleTRN              string                `json:"role-trn,omitempty"`
+	DisableSSL           bool                  `json:"disable-ssl,omitempty"`
 }
 
 type SSOSession struct {
@@ -94,7 +96,7 @@ func DefaultConfigPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".volclog", "config.json"), nil
+	return filepath.Join(home, defaultConfigDirectory, "config.json"), nil
 }
 
 func Load() (Config, string, error) {
@@ -263,33 +265,6 @@ func ResolveEnvCredentialStatus() CredentialStatus {
 	return buildCredentialStatus(ak, sk, token, "env")
 }
 
-func ResolveProfileCredentialStatus(cfg Config, p Profile) CredentialStatus {
-	ak := strings.TrimSpace(p.AccessKeyID)
-	sk := strings.TrimSpace(p.SecretAccessKey)
-	token := strings.TrimSpace(p.SecurityToken)
-	source := "profile_inline"
-	if ak == "" || sk == "" {
-		source = "profile_missing"
-	}
-	if credRef := strings.TrimSpace(p.CredRef); credRef != "" {
-		source = "profile_cred_ref"
-		if cred, ok := cfg.GetCred(credRef); ok {
-			if ak == "" {
-				ak = strings.TrimSpace(cred.AccessKeyID)
-			}
-			if sk == "" {
-				sk = strings.TrimSpace(cred.SecretAccessKey)
-			}
-			if ak == "" || sk == "" {
-				source = "profile_cred_ref_missing"
-			}
-		} else {
-			source = "profile_cred_ref_missing"
-		}
-	}
-	return buildCredentialStatus(ak, sk, token, source)
-}
-
 func EffectiveProfile(cfg Config, name string, defaults ProfileDefaults) (Profile, error) {
 	envAK := strings.TrimSpace(os.Getenv("VOLCENGINE_ACCESS_KEY_ID"))
 	envSK := strings.TrimSpace(os.Getenv("VOLCENGINE_ACCESS_KEY_SECRET"))
@@ -318,18 +293,9 @@ func EffectiveProfile(cfg Config, name string, defaults ProfileDefaults) (Profil
 	if !ok {
 		return Profile{}, errors.New("profile not found: " + profileName)
 	}
-	if strings.TrimSpace(p.CredRef) != "" {
-		credName := strings.TrimSpace(p.CredRef)
-		if cred, ok := cfg.GetCred(credName); ok {
-			if strings.TrimSpace(p.AccessKeyID) == "" {
-				p.AccessKeyID = cred.AccessKeyID
-			}
-			if strings.TrimSpace(p.SecretAccessKey) == "" {
-				p.SecretAccessKey = cred.SecretAccessKey
-			}
-		} else {
-			return Profile{}, errors.New("credential not found: " + credName)
-		}
+	p, err := cfg.OpenProfileCredentials("", profileName, p)
+	if err != nil {
+		return Profile{}, err
 	}
 	return normalize(applyDefaults(p, defaults))
 }

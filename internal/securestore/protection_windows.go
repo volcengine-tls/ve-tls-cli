@@ -1,4 +1,4 @@
-package console
+package securestore
 
 import (
 	"bytes"
@@ -6,41 +6,38 @@ import (
 	"errors"
 	"unsafe"
 
-	"github.com/volcengine-tls/ve-tls-cli/internal/securestore"
 	"golang.org/x/sys/windows"
 )
 
-func newCacheProtection(_ string, _ *securestore.Store) cacheProtection {
-	return dpapiCacheProtection{}
+func newProtector(_ *Store, _ ProtectionOptions) Protector {
+	return dpapiProtector{}
 }
 
-// DPAPI binds the cache to the current Windows user and authenticates the
-// version and session ID via optional entropy. It stores no separate key file.
-type dpapiCacheProtection struct{}
+// DPAPI binds ciphertext to the current Windows user and uses AAD as optional
+// entropy. It stores no separate key file.
+type dpapiProtector struct{}
 
-func (p dpapiCacheProtection) prepare(context.Context) error {
-	_, err := p.seal("", []byte("volclog"))
+func (p dpapiProtector) Prepare(context.Context) error {
+	_, err := p.Seal([]byte("prepare"), []byte("volclog"))
 	return err
 }
 
-func (dpapiCacheProtection) seal(session string, data []byte) ([]byte, error) {
+func (dpapiProtector) Seal(aad, data []byte) ([]byte, error) {
 	input := windows.DataBlob{Size: uint32(len(data)), Data: unsafe.SliceData(data)}
-	aad := []byte(cacheHeader + session)
 	entropy := windows.DataBlob{Size: uint32(len(aad)), Data: unsafe.SliceData(aad)}
 	var output windows.DataBlob
 	if err := windows.CryptProtectData(&input, nil, &entropy, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &output); err != nil {
-		return nil, errors.Join(errCacheKeyUnavailable, err)
+		return nil, errors.Join(ErrKeyUnavailable, err)
 	}
 	return copyDPAPIResult(output), nil
 }
 
-func (dpapiCacheProtection) open(session string, data []byte) ([]byte, error) {
+func (dpapiProtector) Open(aad, data []byte) ([]byte, error) {
 	input := windows.DataBlob{Size: uint32(len(data)), Data: unsafe.SliceData(data)}
-	aad := []byte(cacheHeader + session)
 	entropy := windows.DataBlob{Size: uint32(len(aad)), Data: unsafe.SliceData(aad)}
 	var output windows.DataBlob
 	if err := windows.CryptUnprotectData(&input, nil, &entropy, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &output); err != nil {
-		return nil, errors.Join(errCacheInvalid, err)
+		return nil, errors.Join(ErrCiphertextInvalid, err)
 	}
 	return copyDPAPIResult(output), nil
 }

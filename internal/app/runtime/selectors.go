@@ -226,16 +226,12 @@ func (r Resolver) Resolve(request ResolveRequest) (Resolution, error) {
 				Endpoint:        strings.TrimSpace(lookup("VOLCENGINE_ENDPOINT")),
 			}
 		} else if credRef := strings.TrimSpace(profile.CredRef); credRef != "" {
-			credential, ok := request.Config.GetCred(credRef)
-			if !ok {
+			if _, ok := request.Config.GetCred(credRef); !ok {
 				return Resolution{}, errors.New("credential not found: " + credRef)
 			}
-			if strings.TrimSpace(profile.AccessKeyID) == "" {
-				profile.AccessKeyID = credential.AccessKeyID
-			}
-			if strings.TrimSpace(profile.SecretAccessKey) == "" {
-				profile.SecretAccessKey = credential.SecretAccessKey
-			}
+			status := config.ResolveProfileCredentialStatus(request.Config, profile)
+			profile.AccessKeyID = status.AccessKeyID
+			profile.SecretAccessKey = status.SecretAccessKey
 		}
 		profile = applyStaticRuntimeSettings(profile, request)
 	} else {
@@ -248,7 +244,7 @@ func (r Resolver) Resolve(request ResolveRequest) (Resolution, error) {
 	if strings.TrimSpace(profile.Endpoint) == "" {
 		return Resolution{}, errors.New("missing endpoint")
 	}
-	if explicit && !dynamic && (profile.AccessKeyID == "" || profile.SecretAccessKey == "") {
+	if explicit && !dynamic && !config.ResolveProfileCredentialStatus(request.Config, profile).Present {
 		// The static client fills missing fields from the process environment.
 		// Fail here so an explicit profile can never inherit that identity.
 		return Resolution{}, errors.New("missing access key id or secret access key")

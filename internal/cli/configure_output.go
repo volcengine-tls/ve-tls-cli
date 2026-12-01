@@ -99,9 +99,9 @@ func configureList(ctx *Context, args []string) (any, error) {
 }
 
 // buildProfileOutput constructs the profile output map for configure show/list.
-// Static fields remain unchanged. Cached login modes add provider/cache status
-// from the read-only authStatusReader; workload modes add only on-demand source
-// readiness. No secret material is ever included.
+// Encrypted static credentials contribute presence metadata. Cached login modes
+// add status from the read-only authStatusReader, and workload modes add source
+// readiness.
 func buildProfileOutput(ctx *Context, name string, p config.Profile) map[string]any {
 	mode, _ := config.NormalizeAuthMode(p.Mode)
 	credRef := strings.TrimSpace(p.CredRef)
@@ -119,7 +119,7 @@ func buildProfileOutput(ctx *Context, name string, p config.Profile) map[string]
 		"credential_source":  credStatus.Source,
 		"credential_present": credStatus.Present,
 		"access_key_id":      config.MaskAK(credStatus.AccessKeyID),
-		"has_security_token": p.SecurityToken != "" && mode != config.AuthModeVE,
+		"has_security_token": credStatus.Token && mode != config.AuthModeVE,
 		"timeout_seconds":    p.TimeoutSeconds,
 	}
 	applyInsecureMarker(out, mode, p.DisableSSL)
