@@ -12,6 +12,7 @@
 | --- | --- | --- | --- |
 | 静态 AK/SK | 兼容已有配置、本地固定身份 | AK、SK | 保存到 profile，或通过环境变量、secrets file 临时注入；不自动轮换 |
 | 手工 STS | 已经从其他系统取得临时凭证 | 临时 AK、临时 SK、Session Token | 由用户注入；过期后需要重新取得完整三元组 |
+| [复用 VE 凭证](#23-复用-ve-凭证) | 使用已在 `ve` 中配置的身份 | 可用的 VE profile | 由官方 VE SDK 按需获取 |
 | Console Login | 本地或远程终端，使用低权限 IAM 子用户交互登录 | 浏览器登录授权 | 登录态存入本地加密缓存，接近过期时自动刷新 |
 | SSO | 企业统一身份、账号和角色由 SSO 分配 | SSO Start URL、账号和角色 | OAuth 与 STS 状态写入本地安全缓存；接近过期时自动刷新 |
 | RAM Role ARN | 使用一个已有身份扮演目标账号中的角色 | 源 AK/SK、目标账号 ID、角色名 | 临时 STS 仅缓存在当前进程内；接近过期时自动重新 AssumeRole |
@@ -109,6 +110,60 @@ volclog --profile NAME tool exec project.describe-projects
 ```
 
 验证过程中不要打印真实 AK、SK、Session Token、OAuth Token 或 OIDC Token。
+
+### 2.3 复用 VE 凭证
+
+安装火山引擎 CLI（`ve`），再用 `volclog configure set --help` 确认当前版本支持 `--mode ve`。启用此模式后，官方 VE SDK 负责获取凭证，所选 TLS profile 提供请求的 Region 和 Endpoint。本文以 VE profile `dev` 和 TLS profile `tls-beijing` 为例。 [火山引擎 CLI 文档](https://docs.volcengine.com/docs/cli-toolkit/what-is-cli?lang=zh)
+
+#### 第 1 步 选择 VE profile
+
+如果 `dev` 需要通过控制台登录，执行以下命令并完成浏览器授权。
+
+```bash
+ve login --profile dev --region cn-beijing
+```
+
+在远程服务器或 Agent 会话中，可以添加 `--no-browser`。命令会输出**授权链接和用户码**。Agent 执行时，应在提示出现后把两项一起发给用户，并保持原登录命令运行，直到命令报告登录成功。
+
+`dev` 的凭证可用后，在 VE 中将它设为当前 profile。
+
+```bash
+ve configure profile --profile dev
+```
+
+#### 第 2 步 在 TLS profile 中启用 VE 鉴权
+
+已有 Region 和 Endpoint 的 TLS profile，只需执行一次 `volclog configure set --profile tls-beijing --mode ve`。新建 TLS profile 时，同时填写目标 Region 和 Endpoint。下例使用北京公网地址。 [日志服务地域与服务地址](https://docs.volcengine.com/docs/torch-log-service/endpoint?lang=zh)
+
+```bash
+volclog configure set --profile tls-beijing \
+  --mode ve \
+  --region cn-beijing \
+  --endpoint https://tls-cn-beijing.volces.com
+```
+
+TLS profile 会保存 `mode=ve`。后续命令用 `--profile tls-beijing` 选择它，或执行一次 `volclog configure use tls-beijing` 将它设为当前 TLS profile。
+
+#### 第 3 步 检查配置并验证访问
+
+确认 `auth_mode` 为 `ve`，且 TLS Region 和 Endpoint 与目标一致。在线检查使用 VE 身份发起只读请求，需要有查询日志项目的权限。
+
+```bash
+volclog configure show --profile tls-beijing
+volclog --profile tls-beijing doctor --online
+```
+
+#### 切换 VE 账号
+
+如需使用已有的 VE profile `prod`，执行 `ve configure profile --profile prod`，然后继续用同一个 TLS profile 访问目标。下一条命令启动时，SDK 会重新选择 VE 凭证。
+
+```bash
+volclog --profile tls-beijing tool exec project.describe-projects
+```
+
+通过 VE 代理调用时，将命令开头写成 `ve volclog`。
+
+如果实际使用的身份与预期不同，检查 SDK 的选择顺序。它依次读取 `VOLCENGINE_PROFILE`、`VOLCSTACK_PROFILE`、VE 当前 profile 和 `default`。SDK 默认读取 `~/.volcengine/config.json`，设置 `VOLCENGINE_CLI_CONFIG_FILE` 后使用指定文件。取证失败时，检查所选 VE profile 是否有可用凭证，必要时重新登录，再执行在线检查。
 
 ## 3. 静态 AK/SK
 

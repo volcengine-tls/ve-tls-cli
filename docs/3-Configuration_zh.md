@@ -89,7 +89,7 @@ volclog configure set --profile NAME \
 
 ### 3.2 提供 `--mode`（显式补丁路径）
 
-当提供 `--mode` 时，`configure set` 加载现有配置档并**仅补丁显式提供的标志**。未提及的字段保持不变。校验只覆盖所选模式的身份必填项；TLS Region 和 Endpoint 可以之后通过 runtime-only patch 或单次命令覆盖提供。只有未显式选择配置档时才使用环境目标，详见下文。
+当提供 `--mode` 时，`configure set` 加载现有配置档并**仅补丁显式提供的标志**。未提及的字段保持不变。校验只覆盖所选模式的身份必填项；TLS Region 和 Endpoint 可以之后通过 runtime-only patch 或单次命令覆盖提供。各模式的目标选择顺序见第 5 节。
 
 `configure set` 不接受 `--mode sso` 和 `--mode console-login`；这两种模式使用 [认证](2-Authentication_zh.md) 中描述的专用 `login` 和 `configure sso` 流程。
 
@@ -150,6 +150,8 @@ volclog configure cred delete shared-creds
 ### 5.2 动态提供者模式
 
 对于动态提供者模式（SSO、Console Login、RAM Role ARN、OIDC、ECS Role），身份来自提供者，环境 AK/SK 和 token 不会替换它。显式选择配置档时，region/endpoint 优先级为运行时覆盖 > 配置档 > 项目默认值，忽略环境目标；未显式选择时，优先级为运行时覆盖 > 环境 region/endpoint > 配置档 > 项目默认值。
+
+使用 `mode=ve` 时，由 VE SDK 选择凭证。TLS Region 和 Endpoint 按运行时覆盖、TLS profile、项目默认值的顺序解析。 [复用 VE 凭证](2-Authentication_zh.md#23-复用-ve-凭证)
 
 单次 HTTP 请求的 timeout 优先级为：配置档 > 项目默认值 > `60` 秒。可选的整次命令预算 `--timeout` / `context.execution.timeout` 与该 HTTP timeout 独立。
 

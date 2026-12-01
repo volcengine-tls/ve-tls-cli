@@ -12,6 +12,7 @@ Regardless of the method, the goal is always the same: obtain a set of credentia
 | --- | --- | --- | --- |
 | Static AK/SK | Compatible with existing setups, fixed local identity | AK, SK | Saved to a profile, or injected via environment variables / secrets file; not rotated automatically |
 | Manual STS | Temporary credentials already obtained from another system | Temporary AK, temporary SK, Session Token | Injected by the user; a fresh full triple must be obtained after expiry |
+| [VE credentials](#23-reuse-ve-credentials) | Reuse an identity already configured in `ve` | A usable VE profile | Retrieved by the official VE SDK when needed |
 | Console Login | Interactive use on a local or remote terminal with a least-privilege IAM user | Browser login authorization | Encrypted state in a private local cache, refreshed automatically near expiry |
 | SSO | Enterprise unified identity; accounts and roles assigned by SSO | SSO Start URL, account and role | OAuth and STS state written to a local secure cache; refreshed automatically near expiry |
 | RAM Role ARN | Use an existing identity to assume a role in a target account | Source AK/SK, target account ID, role name | Temporary STS cached only within the current process; re-AssumeRole automatically near expiry |
@@ -109,6 +110,60 @@ volclog --profile NAME tool exec project.describe-projects
 ```
 
 Never print real AK, SK, Session Token, OAuth Token, or OIDC Token during verification.
+
+### 2.3 Reuse VE credentials
+
+Install the Volcengine CLI (`ve`) and use a `volclog` version that lists `--mode ve` in `volclog configure set --help`. In this mode, the official VE SDK supplies the credentials. The selected TLS profile supplies the request region and endpoint. This example uses `dev` as the VE profile and `tls-beijing` as the TLS profile. [Volcengine CLI documentation](https://docs.volcengine.com/docs/cli-toolkit/what-is-cli?lang=en)
+
+#### Step 1. Select a VE profile
+
+If you need a console session for `dev`, run the following command and complete browser authorization.
+
+```bash
+ve login --profile dev --region cn-beijing
+```
+
+On a remote host or in an Agent session, add `--no-browser`. The login command prints an authorization link and a user code. An Agent should relay both to the user as soon as they appear and keep the original command running until it reports successful login.
+
+With usable credentials in `dev`, select it in VE.
+
+```bash
+ve configure profile --profile dev
+```
+
+#### Step 2. Enable VE authentication for a TLS profile
+
+For an existing TLS profile with a region and endpoint, run `volclog configure set --profile tls-beijing --mode ve` once. For a new TLS profile, supply both values for your target. This example uses the public Beijing endpoint. [TLS regions and endpoints](https://docs.volcengine.com/docs/torch-log-service/endpoint?lang=en)
+
+```bash
+volclog configure set --profile tls-beijing \
+  --mode ve \
+  --region cn-beijing \
+  --endpoint https://tls-cn-beijing.volces.com
+```
+
+The TLS profile stores `mode=ve`. Select it in later commands with `--profile tls-beijing`, or set it as the current TLS profile with `volclog configure use tls-beijing`.
+
+#### Step 3. Check the configuration and verify access
+
+Check that `auth_mode` is `ve` and that the TLS region and endpoint are correct. Run the online check with a VE identity that has permission to list log projects.
+
+```bash
+volclog configure show --profile tls-beijing
+volclog --profile tls-beijing doctor --online
+```
+
+#### Switch VE accounts
+
+To use an existing VE profile named `prod`, select it with `ve configure profile --profile prod`. Then run the TLS command with the same target profile. The SDK resolves the VE identity again when the next command starts.
+
+```bash
+volclog --profile tls-beijing tool exec project.describe-projects
+```
+
+Through the VE proxy, use `ve volclog` in place of `volclog`.
+
+If a command uses a different VE identity than expected, check the SDK's selection order. It uses `VOLCENGINE_PROFILE`, then `VOLCSTACK_PROFILE`, then the current VE profile, then `default`. The SDK reads `~/.volcengine/config.json` by default and uses `VOLCENGINE_CLI_CONFIG_FILE` when set. If credential retrieval fails, check the selected VE profile and refresh its login if needed before running the online check again.
 
 ## 3. Static AK/SK
 
