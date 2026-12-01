@@ -16,23 +16,21 @@ The official Volcengine TLS CLI. `volclog` is the default agent and automation e
 
 ## Quick start
 
-Install the current stable binary from GitHub Release.
+Install the latest stable release using one of the commands below. To upgrade, rerun the command for your installation method and check the release notes for any migration steps. [Latest release](https://github.com/volcengine-tls/ve-tls-cli/releases/latest)
 
 On Unix:
 
 ```bash
-tag=volclog-v1.1.1
-base_url="https://github.com/volcengine-tls/ve-tls-cli/releases/download/${tag}"
-curl -fsSLO "${base_url}/install-binary.sh"
-VOLCLOG_BASE_URL="${base_url}" bash install-binary.sh
+base_url="https://github.com/volcengine-tls/ve-tls-cli/releases/latest/download"
+curl -fsSLO "${base_url}/install-binary.sh" &&
+  VOLCLOG_BASE_URL="${base_url}" bash install-binary.sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
 On Windows PowerShell:
 
 ```powershell
-$tag = "volclog-v1.1.1"
-$baseUrl = "https://github.com/volcengine-tls/ve-tls-cli/releases/download/$tag"
+$baseUrl = "https://github.com/volcengine-tls/ve-tls-cli/releases/latest/download"
 Invoke-WebRequest -Uri "$baseUrl/install.ps1" -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -BaseUrl $baseUrl
 $env:Path = "$env:LOCALAPPDATA\Programs\volclog;$env:Path"
@@ -44,7 +42,7 @@ Alternatively, install via npm (no repository checkout required):
 npm install -g @volcengine-tls/volclog@latest --registry https://registry.npmjs.org/
 ```
 
-For the human edition and source installation, see [Getting Started](docs/1-Getting-Started.md).
+Check the installed version with `volclog --version`. For the human edition and source installation, see [Getting Started](docs/1-Getting-Started.md).
 
 Configure a static AK/SK profile and verify with `doctor`:
 
