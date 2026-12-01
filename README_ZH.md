@@ -16,23 +16,21 @@
 
 ## 快速开始
 
-从 GitHub Release 安装当前正式版本的二进制。
+用以下任一方式安装最新正式版。升级时可重复执行原安装方式对应的命令，升级前请查看发布说明中的迁移步骤。 [最新正式版](https://github.com/volcengine-tls/ve-tls-cli/releases/latest)
 
 Unix：
 
 ```bash
-tag=volclog-v1.1.1
-base_url="https://github.com/volcengine-tls/ve-tls-cli/releases/download/${tag}"
-curl -fsSLO "${base_url}/install-binary.sh"
-VOLCLOG_BASE_URL="${base_url}" bash install-binary.sh
+base_url="https://github.com/volcengine-tls/ve-tls-cli/releases/latest/download"
+curl -fsSLO "${base_url}/install-binary.sh" &&
+  VOLCLOG_BASE_URL="${base_url}" bash install-binary.sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
 Windows PowerShell：
 
 ```powershell
-$tag = "volclog-v1.1.1"
-$baseUrl = "https://github.com/volcengine-tls/ve-tls-cli/releases/download/$tag"
+$baseUrl = "https://github.com/volcengine-tls/ve-tls-cli/releases/latest/download"
 Invoke-WebRequest -Uri "$baseUrl/install.ps1" -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -BaseUrl $baseUrl
 $env:Path = "$env:LOCALAPPDATA\Programs\volclog;$env:Path"
@@ -44,7 +42,7 @@ $env:Path = "$env:LOCALAPPDATA\Programs\volclog;$env:Path"
 npm install -g @volcengine-tls/volclog@latest --registry https://registry.npmjs.org/
 ```
 
-人工交互版和源码安装方式见[快速开始](docs/1-Getting-Started_zh.md)。
+安装后可运行 `volclog --version` 确认版本。人工交互版和源码安装方式见[快速开始](docs/1-Getting-Started_zh.md)。
 
 配置静态 AK/SK profile 并用 `doctor` 验证：
 
