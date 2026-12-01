@@ -21,17 +21,18 @@
 
 预构建二进制发布于 Linux、macOS 和 Windows，支持 amd64 与 arm64。
 
+下方的二进制和 npm 命令分别安装对应渠道的最新正式版。升级时可重复执行原安装方式对应的命令，升级前请查看发布说明中的迁移步骤。 [最新正式版](https://github.com/volcengine-tls/ve-tls-cli/releases/latest)
+
 ### 3.1 安装二进制
 
 Unix 安装脚本需要 `curl`、`tar`，以及 `sha256sum` 或 `shasum` 之一。Windows 安装脚本需要 PowerShell。
 
-从目标 Release 下载安装脚本，可在任意目录运行：
+从 GitHub 的最新正式版下载安装脚本。
 
 ```bash
-tag=volclog-v1.1.1
-base_url="https://github.com/volcengine-tls/ve-tls-cli/releases/download/${tag}"
-curl -fsSLO "${base_url}/install-binary.sh"
-VOLCLOG_BASE_URL="${base_url}" bash install-binary.sh
+base_url="https://github.com/volcengine-tls/ve-tls-cli/releases/latest/download"
+curl -fsSLO "${base_url}/install-binary.sh" &&
+  VOLCLOG_BASE_URL="${base_url}" bash install-binary.sh
 ```
 
 Unix 安装脚本默认将二进制写入 `$HOME/.local/bin`。请确保该目录在 `PATH` 中：
@@ -43,17 +44,15 @@ export PATH="$HOME/.local/bin:$PATH"
 如需安装人工交互版，加上 `--edition human`：
 
 ```bash
-tag=volclog-v1.1.1
-base_url="https://github.com/volcengine-tls/ve-tls-cli/releases/download/${tag}"
-curl -fsSLO "${base_url}/install-binary.sh"
-VOLCLOG_BASE_URL="${base_url}" bash install-binary.sh --edition human
+base_url="https://github.com/volcengine-tls/ve-tls-cli/releases/latest/download"
+curl -fsSLO "${base_url}/install-binary.sh" &&
+  VOLCLOG_BASE_URL="${base_url}" bash install-binary.sh --edition human
 ```
 
-在 Windows 上，从目标 Release 下载 PowerShell 安装脚本：
+在 Windows 上，使用 GitHub 最新正式版提供的 PowerShell 安装脚本。
 
 ```powershell
-$tag = "volclog-v1.1.1"
-$baseUrl = "https://github.com/volcengine-tls/ve-tls-cli/releases/download/$tag"
+$baseUrl = "https://github.com/volcengine-tls/ve-tls-cli/releases/latest/download"
 Invoke-WebRequest -Uri "$baseUrl/install.ps1" -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -BaseUrl $baseUrl
 ```
@@ -63,6 +62,8 @@ Windows 安装脚本默认将二进制写入 `$env:LOCALAPPDATA\Programs\volclog
 ```powershell
 $env:PATH = "$env:LOCALAPPDATA\Programs\volclog;$env:PATH"
 ```
+
+如需安装指定版本，将 `base_url` 或 `$baseUrl` 设为 `https://github.com/volcengine-tls/ve-tls-cli/releases/download/<tag>`，并把 `<tag>` 换成目标 Release 的实际标签。 [全部发布版本](https://github.com/volcengine-tls/ve-tls-cli/releases)
 
 ### 3.2 通过 npm 安装
 
@@ -78,15 +79,16 @@ npm install -g @volcengine-tls/volclog@latest --registry https://registry.npmjs.
 npm install -g @volcengine-tls/volclog-human@latest --registry https://registry.npmjs.org/
 ```
 
-Agent 测评或指定版本安装时，在独立 prefix 中固定目标版本。按安装后的绝对路径运行，检查 `version` 字段后再继续。
+Agent 测评或指定版本安装时，在独立 prefix 中固定目标版本。将 `<semver>` 替换为实际要求的版本号。按安装后的绝对路径运行，检查 `version` 字段后再继续。
 
 ```bash
 volclog_prefix="$PWD/.volclog-rc"
-npm install --prefix "$volclog_prefix" @volcengine-tls/volclog@1.2.0-rc.1 --registry https://registry.npmjs.org/
+volclog_version='<semver>'
+npm install --prefix "$volclog_prefix" "@volcengine-tls/volclog@${volclog_version}" --registry https://registry.npmjs.org/
 "$volclog_prefix/node_modules/.bin/volclog" version
 ```
 
-人工交互版使用 `@volcengine-tls/volclog-human@1.2.0-rc.1` 和 `volclog-human`。把 `1.2.0-rc.1` 替换成实际要求的版本。`@rc` 跟随候选版，`@latest` 跟随正式版。回退时在同一 prefix 重装指定旧版，并用该路径验版。`volclog upgrade --version <semver>` 检查指定 Release，加 `--yes` 才执行升级。
+人工交互版使用 `@volcengine-tls/volclog-human` 包和 `volclog-human` 命令。`@rc` 跟随候选版，`@latest` 跟随正式版。回退时在同一 prefix 重装指定旧版，并用该路径验版。`volclog upgrade --version <semver>` 检查指定 Release，加 `--yes` 才执行升级。
 
 当机器默认使用其他 npm 源时，可用 `--registry` 显式选择。企业镜像需包含目标包版本。安装脚本还会从 GitHub Release 下载对应的二进制和校验文件。如果环境使用获准的资产镜像，可在安装时将 `VOLCLOG_BASE_URL` 设为该版本资产所在目录的 URL。
 

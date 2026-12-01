@@ -89,7 +89,7 @@ Because omitted flags are treated as empty, re-running `configure set` without `
 
 ### 3.2 Supplying `--mode` (explicit patch path)
 
-When `--mode` is supplied, `configure set` loads the existing profile and **patches only the flags explicitly provided**. Fields you do not mention are left untouched. Validation covers the selected mode's identity requirements; TLS region and endpoint may be supplied later through the runtime-only patch or per-command overrides. Environment targets are used only when no profile is explicitly selected, as described below.
+When `--mode` is supplied, `configure set` loads the existing profile and **patches only the flags explicitly provided**. Fields you do not mention are left untouched. Validation covers the selected mode's identity requirements; TLS region and endpoint may be supplied later through the runtime-only patch or per-command overrides. Section 5 describes target precedence for each mode.
 
 `--mode sso` and `--mode console-login` are not accepted by `configure set`; those modes use the dedicated `login` and `configure sso` flows described in [Authentication](2-Authentication.md).
 
@@ -150,6 +150,8 @@ The timeout precedence above is for each HTTP request. An optional `--timeout 30
 ### 5.2 Dynamic provider mode
 
 For dynamic provider modes (SSO, Console Login, RAM Role ARN, OIDC, ECS Role), identity comes from the provider; environment AK/SK and token do not replace it. With an explicit profile, region/endpoint precedence is runtime override > profile > project default, ignoring environment targets. Without an explicit profile, it is runtime override > environment region/endpoint > profile > project default.
+
+In `mode=ve`, the VE SDK selects the credential profile. TLS region and endpoint use runtime overrides first, followed by the TLS profile and project defaults. [Reuse VE credentials](2-Authentication.md#23-reuse-ve-credentials)
 
 Per-request HTTP timeout precedence is: profile > project default > `60` seconds. The optional whole-invocation `--timeout` / `context.execution.timeout` budget is independent of that HTTP timeout.
 
