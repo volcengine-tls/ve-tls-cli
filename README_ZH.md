@@ -68,7 +68,7 @@ volclog --profile default tool exec project.describe-projects
 | # | 文档 | 说明 |
 | --- | --- | --- |
 | 1 | [快速开始](docs/1-Getting-Started_zh.md) | 安装、配置凭证并运行第一条请求 |
-| 2 | [认证](docs/2-Authentication_zh.md) | AK/SK、STS、Console Login、SSO、RAM Role、OIDC 与 ECS Role |
+| 2 | [认证](docs/2-Authentication_zh.md) | AK/SK、STS、VE 凭证、Console Login、SSO、RAM Role、OIDC 与 ECS Role |
 | 3 | [配置](docs/3-Configuration_zh.md) | Profile、region、endpoint 与输出控制 |
 | 4 | [使用](docs/4-Usage_zh.md) | `tool`、`workflow`、`raw`、dry-run、过滤与 file delivery |
 | 5 | [实战指导](docs/5-Practical-Guide_zh.md) | 端到端任务链路与排障 |

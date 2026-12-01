@@ -68,7 +68,7 @@ volclog --profile default tool exec project.describe-projects
 | # | Document | Description |
 | --- | --- | --- |
 | 1 | [Getting Started](docs/1-Getting-Started.md) | Install, configure credentials, and run the first request |
-| 2 | [Authentication](docs/2-Authentication.md) | AK/SK, STS, Console Login, SSO, RAM Role, OIDC, and ECS Role |
+| 2 | [Authentication](docs/2-Authentication.md) | AK/SK, STS, VE credentials, Console Login, SSO, RAM Role, OIDC, and ECS Role |
 | 3 | [Configuration](docs/3-Configuration.md) | Profiles, regions, endpoints, and output controls |
 | 4 | [Usage](docs/4-Usage.md) | `tool`, `workflow`, `raw`, dry-run, filtering, and file delivery |
 | 5 | [Practical Guide](docs/5-Practical-Guide.md) | End-to-end task walkthroughs and troubleshooting |
